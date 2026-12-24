@@ -57,7 +57,7 @@ h1, h2, h3 { font-family: 'Mountains of Christmas', cursive; color: var(--gold);
 .hidden { display: none !important; }
 .avatar-lg { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 3px solid var(--gold); background: #14532d; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; font-weight: 700; color: var(--gold); }
 .avatar-md { width: 68px; height: 68px; border-radius: 50%; object-fit: cover; border: 2px solid var(--gold); background: #7f1d1d; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 700; color: var(--gold); flex-shrink: 0; }
-.avatar-sm { width: 30px; height: 30px; border-radius: 50%; object-fit: cover; background: #2e7d32; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 700; color: #fff; flex-shrink: 0; }
+.avatar-sm { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; background: #2e7d32; display: flex; align-items: center; justify-content: center; font-size: 0.85rem; font-weight: 700; color: #fff; flex-shrink: 0; }
 input, select {
   width: 100%;
   padding: 10px 14px;
@@ -80,14 +80,13 @@ input, select {
       <h1 style="font-size:2.3rem;">🎁 Vào Phòng Noel</h1>
       <div id="mode-note" style="font-size:0.82rem; color:#fde68a; margin-bottom:12px;"></div>
 
-      <!-- Step 1: Join -->
+      <!-- Step 1: Self-register -->
       <div id="step-join">
         <div class="stack">
-          <input type="text" id="room-input" placeholder="Nhập mã phòng (VD: X7K9P2)" style="text-transform:uppercase; text-align:center; font-weight:700; letter-spacing:3px;" />
-          <button class="btn btn-gold" onclick="loadMembers()">Tìm phòng</button>
-          <select id="member-select" class="hidden"></select>
-          <input type="password" id="pin-input" class="hidden" placeholder="Nhập mã PIN 4 số của bạn" />
-          <button class="btn btn-green hidden" id="btn-claim" onclick="claimIdentity()">✅ Xác nhận đúng tên tôi</button>
+          <input type="text" id="room-input" placeholder="Mã phòng (VD: KRDVH3)" style="text-transform:uppercase; text-align:center; font-weight:700; letter-spacing:3px;" />
+          <input type="text" id="name-input" placeholder="Nhập tên của bạn (VD: Nga vui nhộn)" />
+          <input type="url" id="avatar-input" placeholder="Link ảnh đại diện (tùy chọn, có thể bỏ trống)" />
+          <button class="btn btn-green" onclick="joinRoom()" style="font-size:1.1rem; padding:13px;">✅ Tham gia phòng</button>
         </div>
       </div>
 
@@ -129,10 +128,9 @@ input, select {
 
     if (roomCode) {
       document.getElementById("room-input").value = roomCode;
-      loadMembers();
     }
 
-    function readRoomSync(code, cb) {
+    function readRoomOnce(code, cb) {
       if (db) {
         db.ref("rooms/" + code).once("value").then(s => cb(s.val()));
       } else {
@@ -141,40 +139,37 @@ input, select {
       }
     }
 
-    function loadMembers() {
+    function joinRoom() {
       roomCode = document.getElementById("room-input").value.trim().toUpperCase();
-      if (!roomCode) return alert("Nhập mã phòng!");
-      readRoomSync(roomCode, data => {
-        if (!data || !Array.isArray(data.members)) return alert("Không tìm thấy phòng này!");
-        roomData = data;
-        const sel = document.getElementById("member-select");
-        sel.innerHTML = `<option value="">-- Chọn đúng tên của bạn --</option>` + data.members.map(m =>
-          `<option value="${m.id}">${escapeHtml(m.name)} ${m.joined ? "(đã nhận tên)" : ""}</option>`
-        ).join("");
-        sel.classList.remove("hidden");
-        document.getElementById("pin-input").classList.remove("hidden");
-        document.getElementById("btn-claim").classList.remove("hidden");
+      const name = document.getElementById("name-input").value.trim();
+      const avatar = document.getElementById("avatar-input").value.trim();
+
+      if (!roomCode) return alert("Vui lòng nhập mã phòng!");
+      if (!name) return alert("Vui lòng nhập tên của bạn!");
+
+      readRoomOnce(roomCode, data => {
+        if (!data) return alert("Không tìm thấy phòng " + roomCode + "! Kiểm tra lại mã phòng từ màn hình MC.");
+        if (data.status === "playing" || data.status === "finished") {
+          return alert("Chương trình đã bắt đầu rồi, không thể tham gia thêm!");
+        }
+        const members = Array.isArray(data.members) ? [...data.members] : Object.values(data.members || {});
+        const newMember = { id: uid("p"), name, avatar, joined: true };
+        members.push(newMember);
+        me = newMember;
+
+        if (db) {
+          db.ref("rooms/" + roomCode + "/members").set(members).then(() => {
+            enterPlayView();
+          });
+        } else {
+          data.members = members;
+          localStorage.setItem(LOCAL_PREFIX + roomCode, JSON.stringify(data));
+          enterPlayView();
+        }
       });
     }
 
-    function claimIdentity() {
-      const id = document.getElementById("member-select").value;
-      const pin = document.getElementById("pin-input").value.trim();
-      if (!id) return alert("Hãy chọn tên của bạn!");
-      const found = (roomData.members || []).find(m => m.id === id);
-      if (!found) return;
-      if (found.pin && pin !== String(found.pin)) {
-        return alert("Sai mã PIN! Hỏi MC để kiểm tra PIN của bạn.");
-      }
-      me = found;
-      found.joined = true;
-
-      if (db) {
-        db.ref("rooms/" + roomCode + "/members").set(roomData.members);
-      } else {
-        localStorage.setItem(LOCAL_PREFIX + roomCode, JSON.stringify(roomData));
-      }
-
+    function enterPlayView() {
       document.getElementById("step-join").classList.add("hidden");
       document.getElementById("step-play").classList.remove("hidden");
       document.getElementById("my-avatar").innerHTML = renderAvatar(me, "avatar-lg");
@@ -219,7 +214,7 @@ input, select {
 
       if (roomData.status !== "playing") {
         btn.disabled = true;
-        stateEl.textContent = roomData.status === "finished" ? "Chương trình đã kết thúc!" : "Đang chờ MC bắt đầu...";
+        stateEl.textContent = roomData.status === "finished" ? "Chương trình đã kết thúc!" : "Đã vào phòng! Đang chờ MC bấm Bắt đầu...";
         return;
       }
 
@@ -234,8 +229,9 @@ input, select {
       const currentTurnId = (roomData.turnOrder || [])[roomData.currentIndex || 0];
       if (currentTurnId !== me.id || roomData.spinDone) return;
 
+      const members = Array.isArray(roomData.members) ? roomData.members : Object.values(roomData.members || {});
       const assignedId = (roomData.assignments || {})[me.id];
-      const giftOwner = (roomData.members || []).find(m => m.id === assignedId) || { name: "Người bí ẩn" };
+      const giftOwner = members.find(m => m.id === assignedId) || { name: "Người bí ẩn" };
       const entry = {
         giverId: me.id,
         giverName: me.name,
