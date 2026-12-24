@@ -71,6 +71,18 @@ input, select {
 
     .box { max-width: 480px; margin: 24px auto; text-align: center; }
     .stack { display:flex; flex-direction:column; gap:12px; margin-top:14px; }
+    .spinner-box {
+      margin-top:16px;
+      background:rgba(0,0,0,0.38);
+      border:2px solid var(--gold);
+      border-radius:16px;
+      padding:16px;
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:10px;
+    }
+    .spinner-row { display:flex; align-items:center; justify-content:center; gap:12px; min-height:74px; }
   </style>
 </head>
 <body>
@@ -100,7 +112,16 @@ input, select {
         <button class="btn btn-red" id="btn-spin" style="width:100%; font-size:1.25rem; padding:16px;" disabled onclick="spinMyGift()">
           🎄 ẤN QUAY QUÀ CỦA BẠN
         </button>
-        <div id="my-result" class="hidden" style="margin-top:16px; background:rgba(0,0,0,0.35); border:2px solid var(--gold); border-radius:14px; padding:16px;"></div>
+
+        <div id="spinner-box" class="spinner-box hidden">
+          <div id="spinner-label" style="font-size:0.82rem; text-transform:uppercase; color:#fde68a; font-weight:700;">Đang quay chọn quà...</div>
+          <div class="spinner-row">
+            <div id="spinner-avatar"></div>
+            <div id="spinner-name" style="font-size:1.35rem; font-weight:700;">?</div>
+          </div>
+        </div>
+
+        <div id="my-result" class="hidden" style="margin-top:14px; background:rgba(0,0,0,0.35); border:2px solid var(--gold); border-radius:14px; padding:16px;"></div>
       </div>
 
       <div style="margin-top:18px;">
@@ -117,6 +138,7 @@ input, select {
     let roomCode = (new URLSearchParams(location.search).get("room") || "").toUpperCase();
     let roomData = null;
     let me = null;
+    let isSpinning = false;
 
     if (isFirebaseConfigured()) {
       if (!firebase.apps.length) firebase.initializeApp(window.NOEL_FIREBASE_CONFIG);
@@ -202,8 +224,9 @@ input, select {
       const stateEl = document.getElementById("turn-state");
       const resBox = document.getElementById("my-result");
 
-      const myResult = (roomData.results || []).find(r => r.giverId === me.id);
-      if (myResult) {
+      const results = Array.isArray(roomData.results) ? roomData.results : Object.values(roomData.results || {});
+      const myResult = results.find(r => r.giverId === me.id);
+      if (myResult && !isSpinning) {
         btn.disabled = true;
         btn.textContent = "✅ Bạn đã quay xong";
         stateEl.textContent = "Đã hoàn tất lượt của bạn!";
@@ -211,6 +234,8 @@ input, select {
         resBox.innerHTML = `🎉 Bạn đã nhận quà của <strong>${escapeHtml(myResult.giftOwnerName)}</strong>!`;
         return;
       }
+
+      if (isSpinning) return;
 
       if (roomData.status !== "playing") {
         btn.disabled = true;
@@ -225,35 +250,75 @@ input, select {
     }
 
     function spinMyGift() {
-      if (!roomData || !me) return;
+      if (!roomData || !me || isSpinning) return;
       const currentTurnId = (roomData.turnOrder || [])[roomData.currentIndex || 0];
       if (currentTurnId !== me.id || roomData.spinDone) return;
 
+      isSpinning = true;
+      const btn = document.getElementById("btn-spin");
+      btn.disabled = true;
+
       const members = Array.isArray(roomData.members) ? roomData.members : Object.values(roomData.members || {});
+      const results = Array.isArray(roomData.results) ? roomData.results : Object.values(roomData.results || {});
+      const usedGiftIds = new Set(results.map(r => r.giftOwnerId));
+      const pool = members.filter(m => !usedGiftIds.has(m.id) && m.id !== me.id);
+      const candidates = pool.length ? pool : members.filter(m => m.id !== me.id);
+
       const assignedId = (roomData.assignments || {})[me.id];
-      const giftOwner = members.find(m => m.id === assignedId) || { name: "Người bí ẩn" };
-      const entry = {
-        giverId: me.id,
-        giverName: me.name,
-        giftOwnerId: assignedId,
-        giftOwnerName: giftOwner.name,
-        time: new Date().toLocaleTimeString("vi-VN")
-      };
+      const giftOwner = members.find(m => m.id === assignedId) || { name: "Người bí ẩn", avatar: "" };
 
-      const nextResults = [...(roomData.results || []), entry];
-      const updated = { ...roomData, spinDone: true, lastResult: entry, results: nextResults };
+      const spBox = document.getElementById("spinner-box");
+      const spLabel = document.getElementById("spinner-label");
+      const spAv = document.getElementById("spinner-avatar");
+      const spName = document.getElementById("spinner-name");
+      spBox.classList.remove("hidden");
+      spLabel.textContent = "Đang quay chọn quà...";
 
-      if (db) {
-        db.ref("rooms/" + roomCode).update({
-          spinDone: true,
-          lastResult: entry,
-          results: nextResults
-        });
-      } else {
-        roomData = updated;
-        localStorage.setItem(LOCAL_PREFIX + roomCode, JSON.stringify(updated));
-        renderPlayer();
-      }
+      let ticks = 0;
+      const totalTicks = 22;
+      const timer = setInterval(() => {
+        const pick = candidates[Math.floor(Math.random() * candidates.length)] || giftOwner;
+        spAv.innerHTML = renderAvatar(pick, "avatar-md");
+        spName.textContent = "Quà của " + pick.name;
+        ticks++;
+        if (ticks >= totalTicks) {
+          clearInterval(timer);
+          spAv.innerHTML = renderAvatar(giftOwner, "avatar-md");
+          spName.textContent = "🎉 Quà của " + giftOwner.name + "!";
+          spLabel.textContent = "Chúc mừng bạn đã nhận được:";
+
+          const entry = {
+            giverId: me.id,
+            giverName: me.name,
+            giftOwnerId: assignedId,
+            giftOwnerName: giftOwner.name,
+            time: new Date().toLocaleTimeString("vi-VN")
+          };
+          const nextResults = [...results, entry];
+          const updated = { ...roomData, spinDone: true, lastResult: entry, results: nextResults };
+
+          const finishUI = () => {
+            isSpinning = false;
+            btn.textContent = "✅ Bạn đã quay xong";
+            document.getElementById("turn-state").textContent = "Đã hoàn tất lượt của bạn!";
+            const resBox = document.getElementById("my-result");
+            resBox.classList.remove("hidden");
+            resBox.innerHTML = `🎉 Bạn đã nhận quà của <strong>${escapeHtml(giftOwner.name)}</strong>!`;
+          };
+
+          if (db) {
+            db.ref("rooms/" + roomCode).update({
+              spinDone: true,
+              lastResult: entry,
+              results: nextResults
+            }).then(finishUI);
+          } else {
+            roomData = updated;
+            localStorage.setItem(LOCAL_PREFIX + roomCode, JSON.stringify(updated));
+            finishUI();
+          }
+        }
+      }, 85);
     }
   </script>
 </body>
