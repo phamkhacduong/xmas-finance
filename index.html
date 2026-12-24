@@ -1009,16 +1009,16 @@
         hList.innerHTML = [...state.results].reverse().map(r => {
           const g = getMember(r.giverId);
           const w = getMember(r.giftOwnerId);
-          return `<div class="history-item">
-            <div class="history-pair">
-              ${renderAvatar(g, 'avatar-sm')}
-              <span>${escapeHtml(g?.name || '?')}</span>
-              <span class="arrow">🎁→</span>
-              ${renderAvatar(w, 'avatar-sm')}
-              <span>${escapeHtml(w?.name || '?')}</span>
-            </div>
-            <span style="font-size:0.8rem; opacity:0.7;">${escapeHtml(r.time)}</span>
-          </div>`;
+    return `<div class="history-item">
+  <div class="history-pair">
+    ${renderAvatar(g, 'avatar-sm')}
+    <span>${escapeHtml(g?.name || '?')}</span>
+    <span class="arrow">nhận quà của</span>
+    ${renderAvatar(w, 'avatar-sm')}
+    <span>${escapeHtml(w?.name || '?')}</span>
+  </div>
+  <span style="font-size:0.8rem; opacity:0.7;">${escapeHtml(r.time)}</span>
+</div>`;
         }).join('');
       }
 
