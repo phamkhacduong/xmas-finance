@@ -1,12 +1,13 @@
 // Cấu hình Firebase Realtime Database của bạn (lấy từ Firebase Console -> Project settings)
 window.NOEL_FIREBASE_CONFIG = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT-default-rtdb.firebaseio.com",
-  projectId: "YOUR_PROJECT",
-  storageBucket: "YOUR_PROJECT.appspot.com",
-  messagingSenderId: "YOUR_SENDER_ID",
-  appId: "YOUR_APP_ID"
+apiKey: "AIzaSyAotRRzQ2BDmldlrst5HnZ5U_7OiQAUMIY",
+  authDomain: "xmas-phong-ke-toan.firebaseapp.com",
+  databaseURL: "https://xmas-phong-ke-toan-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "xmas-phong-ke-toan",
+  storageBucket: "xmas-phong-ke-toan.firebasestorage.app",
+  messagingSenderId: "937575787597",
+  appId: "1:937575787597:web:fde9bec8ab273bcb3f4004",
+  measurementId: "G-S99PL65JY1"
 };
 
 function isFirebaseConfigured() {
